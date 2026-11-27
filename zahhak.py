@@ -34,7 +34,7 @@ mysql_password = os.getenv('ZAHHAK_MYSQL_PASSWORD', 'admin')
 # Media format
 MIN_WIDTH = 900
 MAX_WIDTH = 2000
-VIDEO_CODEC = '^(av0?1|vp0?9)'
+VIDEO_CODEC = '^(av1|av01|vp9|vp09|x265|h265|hevc)'
 # Frequency to reconnect VPN (in seconds)
 sleep_time_vpn = 10
 # How often to retry connecting to a VPN country before giving up
@@ -1945,6 +1945,7 @@ def download_media(media):
 
     '''Set quality requirement for download'''
     # TODO: is quality and timeline dependent on the site? Probably...
+    # TODO: if audio+video format (b) is not avaialable, try separate formats (bv*+ba*)
     default_media_format = f"bv*[vcodec~='{VIDEO_CODEC}'][width<={MAX_WIDTH}][width>={MIN_WIDTH}]+ba*"
     media_format = default_media_format
     match media_status:
@@ -1959,7 +1960,7 @@ def download_media(media):
                 media_format = default_media_format  # From 2025-03-01 onwards
         case STATUS.unavailable:
             # Accept anything for (previously) unavailable videos; if we can get these at all, we are lucky!
-            media_format = f"bv+ba*"
+            media_format = f"bv*+ba*"
         case STATUS.migrate | STATUS.upgrade:
             # Staying strict in video codec, min resolution and max resolution here is crucial!
             media_format = default_media_format
