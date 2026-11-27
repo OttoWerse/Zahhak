@@ -999,8 +999,7 @@ def get_monitored_channels_from_db(database, regex_channel_url=fr'^UC[a-z0-9\-\_
 
     sql = ("SELECT channels.site, channels.url, channels.name, channels.priority "
            "FROM channels "
-           "WHERE site IN %s "
-           "AND (LOWER(channels.url) REGEXP %s)"
+           "WHERE (LOWER(channels.url) REGEXP %s)"
            "AND channels.url IN("
            "SELECT playlists.channel FROM playlists "
            "WHERE playlists.done IS NOT TRUE "
@@ -1010,7 +1009,7 @@ def get_monitored_channels_from_db(database, regex_channel_url=fr'^UC[a-z0-9\-\_
            "ORDER BY channels.priority DESC, EXTRACT(year FROM channels.date_checked) ASC, "
            "EXTRACT(month FROM channels.date_checked) ASC, EXTRACT(day FROM channels.date_checked) ASC, "
            "EXTRACT(hour FROM channels.date_checked) ASC, RAND();")
-    val = (('patreon', 'youtube'), regex_channel_url,)
+    val = (regex_channel_url,)
     mysql_cursor.execute(sql, val)
     mysql_result = mysql_cursor.fetchall()
     return mysql_result
@@ -1048,15 +1047,14 @@ def get_channel_playlists_from_db(channel):
                "FROM playlists "
                "INNER JOIN channels "
                "ON playlists.channel = channels.url "
-               "WHERE playlists.site IN %s "
-               "AND playlists.channel = %s "
+               "WHERE playlists.channel = %s "
                "AND playlists.done IS NOT TRUE "
                # "AND playlists.download IS TRUE "
                "AND playlists.monitor IS TRUE "
                "ORDER BY playlists.priority DESC, EXTRACT(year FROM playlists.date_checked) ASC, "
                "EXTRACT(month FROM playlists.date_checked) ASC, EXTRACT(day FROM playlists.date_checked) ASC, "
                "EXTRACT(hour FROM playlists.date_checked) ASC, RAND();")
-        val = (('patreon', 'youtube'), channel_id)
+        val = (channel_id,)
         mysql_cursor.execute(sql, val)
         mysql_result = mysql_cursor.fetchall()
         # playlists.append(mysql_result)
@@ -2149,7 +2147,7 @@ def download_media(media):
             return False
         elif regex_media_format_unavailable.search(str(exception_download)):
             print(f'{datetime.now()} {Fore.RED}UNAVAILABLE FORMAT{Style.RESET_ALL} '
-                  f'{media_format} downloading {media_site} {media_id}')
+                  f'{media_format} downloading {media_site} {media_id}: {str(exception_download)}')
             media_info = get_media_details_from_youtube(media_id=media_id, ignore_errors=False, archive_set=None)
             try:
                 format_vcodec = '?'
@@ -2157,19 +2155,25 @@ def download_media(media):
                 format_height = '?'
                 format_acodec = '?'
                 for format in media_info['formats']:
-                    if format['vcodec'] is not None and format['vcodec'] != 'none':
-                        format_vcodec = format['vcodec']
-                        format_width = format['width']
-                        format_height = format['height']
-                    if format['acodec'] is not None and format['acodec'] != 'none':
-                        format_acodec = format['acodec']
+                    try:
+                        if format['vcodec'] is not None and format['vcodec'] != 'none':
+                                format_vcodec = format['vcodec']
+                                format_width = format['width']
+                                format_height = format['height']
+                        if format['acodec'] is not None and format['acodec'] != 'none':
+                                format_acodec = format['acodec']
+                        # TODO: CHeck if formats are actually sorted and guarantee to pick best format
+                    except KeyboardInterrupt:
+                        sys.exit()
+                    except Exception:
+                        pass
                 print(f'{datetime.now()} {Fore.YELLOW}AVAILABLE{Style.RESET_ALL} '
                       f'{format_vcodec}@{format_width}x{format_height}+{format_acodec}', end='\n')
             except KeyboardInterrupt:
                 sys.exit()
-            except Exception as exception_media_format:
-                print(f'{datetime.now()} {Fore.RED}EXCEPTION{Style.RESET_ALL} getting media format: '
-                      f'{exception_media_format}')
+            except Exception as exception_media_formats:
+                print(f'{datetime.now()} {Fore.RED}EXCEPTION{Style.RESET_ALL} processing media formats: '
+                      f'{exception_media_formats}')
             # TODO: This was changed to handle videos which legitimately do not exist in requested strict format
             #  at this point media format should be changed (after X retries)
             return True
@@ -2403,13 +2407,11 @@ def get_monitored_playlists_from_db():
                "FROM playlists "
                "INNER JOIN channels "
                "ON playlists.channel = channels.url "
-               "WHERE playlists.site IN %s "
-               "AND playlists.done IS NOT TRUE "  # TODO: We should either remove or automate the "done" DB field ASAP!
+               "WHERE playlists.done IS NOT TRUE "  # TODO: We should either remove or automate the "done" DB field ASAP!
                "AND playlists.monitor IS TRUE "
                "ORDER BY playlists.priority DESC, EXTRACT(year FROM playlists.date_checked) ASC, "
                "EXTRACT(month FROM playlists.date_checked) ASC, EXTRACT(day FROM playlists.date_checked) ASC, RAND();")
-        val = (('patreon', 'youtube'),)
-        mysql_cursor.execute(sql, val)
+        mysql_cursor.execute(sql)
         mysql_result = mysql_cursor.fetchall()
         # playlists.append(mysql_result)
         for entry in mysql_result:
@@ -2773,15 +2775,14 @@ def get_database_channel_names(database):
     mysql_cursor = database.cursor()
 
     sql = ("select channels.url, channels.name FROM channels "
-           "WHERE site = %s AND url not like '%#%'"
+           "WHERE url not like '%#%'"
            "AND channels.url IN("
            "SELECT playlists.channel FROM playlists "
            "WHERE playlists.done IS NOT TRUE "
            "AND playlists.monitor IS TRUE "
            "GROUP BY playlists.channel HAVING count(*) > 0) "
            ";")
-    val = (('patreon', 'youtube'),)  # DO NOT REMOVE COMMA, it is necessary for MySQL to work!
-    mysql_cursor.execute(sql, val)
+    mysql_cursor.execute(sql)
     mysql_result = mysql_cursor.fetchall()
     channel_name_list = dict(mysql_result)
     return channel_name_list
@@ -2798,9 +2799,8 @@ def get_database_playlist_names(database):
     print(f'{datetime.now()} Collecting playlists...', end='\r')
     mysql_cursor = database.cursor()
 
-    sql = "select playlists.url, playlists.name from playlists WHERE site = %s;"
-    val = (('patreon', 'youtube'),)  # DO NOT REMOVE COMMA, it is necessary for MySQL to work!
-    mysql_cursor.execute(sql, val)
+    sql = "select playlists.url, playlists.name from playlists;"
+    mysql_cursor.execute(sql)
     mysql_result = mysql_cursor.fetchall()
 
     return dict(mysql_result)
