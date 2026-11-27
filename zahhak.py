@@ -1947,21 +1947,21 @@ def download_media(media):
 
     '''Set quality requirement for download'''
     # TODO: is quality and timeline dependent on the site? Probably...
-    default_media_format = f"bv*[vcodec~='{VIDEO_CODEC}'][width<={MAX_WIDTH}][width>={MIN_WIDTH}]+ba"
+    default_media_format = f"bv*[vcodec~='{VIDEO_CODEC}'][width<={MAX_WIDTH}][width>={MIN_WIDTH}]+ba*"
     media_format = default_media_format
     match media_status:
         case STATUS.wanted | STATUS.broken | STATUS.private:
             # If private videos are processed here, the date calculation can fail due to the date being none,
             # this is why I have added this first if statement to prevent the calculation from happening
             if media_available_date is None:
-                media_format = f"bv*[width<={MAX_WIDTH}]+ba"  # Fallback no date
+                media_format = f"bv*[width<={MAX_WIDTH}]+ba*"  # Fallback no date
             elif media_available_date < date(2025, 3, 1):  # From 0000-00-00 to 2025-03-01
-                media_format = f"bv*[width<={MAX_WIDTH}]+ba"
+                media_format = f"bv*[width<={MAX_WIDTH}]+ba*"
             else:
                 media_format = default_media_format  # From 2025-03-01 onwards
         case STATUS.unavailable:
             # Accept anything for (previously) unavailable videos; if we can get these at all, we are lucky!
-            media_format = f"bv+ba"
+            media_format = f"bv+ba*"
         case STATUS.migrate | STATUS.upgrade:
             # Staying strict in video codec, min resolution and max resolution here is crucial!
             media_format = default_media_format
