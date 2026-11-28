@@ -34,7 +34,7 @@ mysql_password = os.getenv('ZAHHAK_MYSQL_PASSWORD', 'admin')
 # Media format
 MIN_WIDTH = 900
 MAX_WIDTH = 2000
-VIDEO_CODEC = '^(av1|av01|vp9|vp09|x265|h265|hevc)'
+VIDEO_CODEC = '^(av0?1|vp0?9)'
 # Frequency to reconnect VPN (in seconds)
 sleep_time_vpn = 10
 # How often to retry connecting to a VPN country before giving up
@@ -1946,21 +1946,21 @@ def download_media(media):
     '''Set quality requirement for download'''
     # TODO: is quality and timeline dependent on the site? Probably...
     # TODO: if audio+video format (b) is not avaialable, try separate formats (bv*+ba*)
-    default_media_format = f"bv*[vcodec~='{VIDEO_CODEC}'][width<={MAX_WIDTH}][width>={MIN_WIDTH}]+ba*"
+    default_media_format = f"bv*[vcodec~='{VIDEO_CODEC}'][width<={MAX_WIDTH}][width>={MIN_WIDTH}]+ba"
     media_format = default_media_format
     match media_status:
         case STATUS.wanted | STATUS.broken | STATUS.private:
             # If private videos are processed here, the date calculation can fail due to the date being none,
             # this is why I have added this first if statement to prevent the calculation from happening
             if media_available_date is None:
-                media_format = f"bv*[width<={MAX_WIDTH}]+ba*"  # Fallback no date
+                media_format = f"bv*[width<={MAX_WIDTH}]+ba"  # Fallback no date
             elif media_available_date < date(2025, 3, 1):  # From 0000-00-00 to 2025-03-01
-                media_format = f"bv*[width<={MAX_WIDTH}]+ba*"
+                media_format = f"bv*[width<={MAX_WIDTH}]+ba"
             else:
                 media_format = default_media_format  # From 2025-03-01 onwards
         case STATUS.unavailable:
             # Accept anything for (previously) unavailable videos; if we can get these at all, we are lucky!
-            media_format = f"bv*+ba*"
+            media_format = f"bv*+ba"
         case STATUS.migrate | STATUS.upgrade:
             # Staying strict in video codec, min resolution and max resolution here is crucial!
             media_format = default_media_format
@@ -2016,7 +2016,7 @@ def download_media(media):
         'writeautomaticsub': True,
         'writeinfojson': True,
         'allow_playlist_files': False,
-        # 'check_formats': True, # TODO: IDK why this was commented out
+        'check_formats': True,
         'format': media_format,
         'allow_multiple_audio_streams': True,
         'merge_output_format': 'mp4',
@@ -2028,12 +2028,12 @@ def download_media(media):
         },
         'extractor_args': {  # Fixed order to avoid bot detection
             'youtube': {
-                'player_client': [
-                    'web_embedded',
-                    'web',
-                    'tv',
-                    'android',
-                ],
+                #'player_client': [
+                #    'web_embedded',
+                #    'web',
+                #    'tv',
+                #    'android',
+                #],
             },
         },
         'postprocessors': [
@@ -2148,8 +2148,14 @@ def download_media(media):
             return False
         elif regex_media_format_unavailable.search(str(exception_download)):
             print(f'{datetime.now()} {Fore.RED}UNAVAILABLE FORMAT{Style.RESET_ALL} '
-                  f'{media_format} downloading {media_site} {media_id}: {str(exception_download)}')
-            media_info = get_media_details_from_youtube(media_id=media_id, ignore_errors=False, archive_set=None)
+                  f'{media_format} downloading {media_site} {media_id}') # {str(exception_download)}
+            try:
+                media_info = meta
+            except KeyboardInterrupt:
+                sys.exit()
+            except Exception:
+                print(f'{datetime.now()} {Fore.RED}NO META{Style.RESET_ALL} - Getting...')
+                media_info = get_media_details_from_youtube(media_id=media_id, ignore_errors=False, archive_set=None)
             try:
                 format_vcodec = '?'
                 format_width = '?'
@@ -2158,12 +2164,12 @@ def download_media(media):
                 for format in media_info['formats']:
                     try:
                         if format['vcodec'] is not None and format['vcodec'] != 'none':
-                                format_vcodec = format['vcodec']
-                                format_width = format['width']
-                                format_height = format['height']
-                        if format['acodec'] is not None and format['acodec'] != 'none':
+                            format_vcodec = format['vcodec']
+                            format_width = format['width']
+                            format_height = format['height']
+                            if format['acodec'] is not None and format['acodec'] != 'none':
                                 format_acodec = format['acodec']
-                        # TODO: CHeck if formats are actually sorted and guarantee to pick best format
+                        # TODO: Check format sorting and guarantee to pick best format, don't trust yt-dlp!
                     except KeyboardInterrupt:
                         sys.exit()
                     except Exception:
